@@ -67,6 +67,31 @@ export async function readEmployeeDailySales(
     ? readRegisterStaffReceipts(employeeIds, cutover > firstDate ? cutover : firstDate, todayKey)
     : []]);
 
+  return mergeEmployeeDailySales(manual, receipts);
+}
+
+/** Display, checkout export and recovery must use the same attribution and cutover rules. */
+export async function readEmployeeDailySalesForRange(
+  employeeIds: string[], from: string, through: string,
+): Promise<EmployeeDailySale[]> {
+  if (!employeeIds.length || from > through) return [];
+  const cutover = registerSalesCutover();
+  const [manual, receipts] = await Promise.all([
+    prisma.dailySales.findMany({
+      where: { employeeId: { in: employeeIds }, workDate: { gte: parseWorkDate(from), lte: parseWorkDate(through) } },
+      select: { employeeId: true, workDate: true, amount: true, customerCount: true, source: true, manualStoreCode: true },
+    }),
+    cutover && cutover <= through
+      ? readRegisterStaffReceipts(employeeIds, cutover > from ? cutover : from, through)
+      : [],
+  ]);
+  return mergeEmployeeDailySales(manual, receipts);
+}
+
+function mergeEmployeeDailySales(
+  manual: (EmployeeDailySale & { manualStoreCode: string | null })[],
+  receipts: Awaited<ReturnType<typeof readRegisterStaffReceipts>>,
+): EmployeeDailySale[] {
   const byEmployeeDay = new Map<string, EmployeeDailySale>();
   const key = (employeeId: string, day: string) => employeeId + ":" + day;
   for (const record of manual) {

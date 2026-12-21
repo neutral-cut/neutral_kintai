@@ -52,7 +52,7 @@ export async function writeDailySalesToSheet(input: {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId,
       range,
-    });
+    }, { timeout: 10_000, retry: false });
 
     const rows = (response.data.values ?? []) as unknown[][];
     const rowNumber = findSalesSheetRowNumber(
@@ -79,7 +79,7 @@ export async function writeDailySalesToSheet(input: {
       requestBody: {
         values: [[input.amount, input.customerCount]],
       },
-    });
+    }, { timeout: 10_000, retry: false });
 
     console.log("[sales-sheet-sync] write ok", {
       employeeId: input.employeeId,
@@ -99,7 +99,7 @@ export async function writeDailySalesToSheet(input: {
       workDateKey: input.workDateKey,
       tabName,
       spreadsheetId,
-      error,
+      error: error instanceof Error ? error.name : "Unknown",
     });
     return { synced: false, sheetNote: SALES_SHEET_MANUAL_ENTRY_NOTE };
   }

@@ -30,6 +30,8 @@ export async function POST(request: Request) {
       displayTime: result.displayTime,
       actionLabel: result.actionLabel,
       recordedAt: result.recordedAt,
+      sheetSynced: result.sheetSynced,
+      sheetNote: result.sheetNote,
     });
   } catch {
     return NextResponse.json({ error: "打刻に失敗しました" }, { status: 500 });
