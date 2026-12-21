@@ -8,7 +8,7 @@ import { formatJstDateKey, parseJstDateTime } from "@/lib/time/dates";
 
 const retail = [
   { id: "henna1980", label: "店販1", price: 1980 },
-  { id: "henna2680", label: "店販2", price: 2680 },
+  { id: "henna2680", label: "店販2", price: 2640 },
 ];
 
 export function registerSaleBackfillFields(staff: Choice[]) {
