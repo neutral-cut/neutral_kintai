@@ -326,14 +326,6 @@ export async function exportGasSheets(
       continue;
     }
 
-    if (employee.rows.length === 0) {
-      skippedNoRows.push(employee.fullName);
-      continue;
-    }
-
-    await writeEmployeeGasSheet(employee.gasSheetName, employee.rows, spreadsheetId);
-    syncedEmployees.push(employee.fullName);
-
     periodSummaryEntries.push({
       identifiers: [
         employee.gasSheetName,
@@ -350,6 +342,14 @@ export async function exportGasSheets(
         0,
       ),
     });
+
+    if (employee.rows.length === 0) {
+      skippedNoRows.push(employee.fullName);
+      continue;
+    }
+
+    await writeEmployeeGasSheet(employee.gasSheetName, employee.rows, spreadsheetId);
+    syncedEmployees.push(employee.fullName);
   }
 
   if (periodSheetName && periodSummaryEntries.length > 0) {

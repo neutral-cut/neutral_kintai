@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/monthly-close",
-      "schedule": "0 0 * * *"
+      "schedule": "0 * * * *"
     }
   ]
 }

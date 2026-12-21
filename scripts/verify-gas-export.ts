@@ -31,7 +31,7 @@ async function main() {
               ? [["時間内(h)", "時間外(h)"]] : [["基本給与", "交通費"]] } };
           }
           if (range.endsWith("!A1:A200")) return { data: { values: [
-            [summary], ["従業員"], [], ["矢島 正美"],
+            [summary], ["従業員"], [], ["矢島 正美"], ["坂巻 菊世"],
           ] } };
           return { data: { values: [[4900]] } };
         },
@@ -60,9 +60,13 @@ async function main() {
       assert.equal(structuralWrites.length, 0);
     }
     headerMode = "valid";
-    const result = await exportGasSheets(employees, "test-workbook", { periodSheetName: summary });
+    const result = await exportGasSheets([
+      ...employees,
+      { id: "inactive-month", name: "坂巻", fullName: "坂巻 菊世", gasSheetName: "坂巻", rows: [] },
+    ], "test-workbook", { periodSheetName: summary });
     assert.deepEqual(result.syncedEmployees, ["矢島 正美"]);
     assert.deepEqual(writes.find(w => w.range === `'${summary}'!C4:D4`)?.values, [[8, 0.5]]);
+    assert.deepEqual(writes.find(w => w.range === `'${summary}'!C5:D5`)?.values, [[0, ""]], "No-work employees must not retain copied hours");
     assert.deepEqual(writes.find(w => w.range === `'${summary}'!J1:J200`)?.values, [[4900]]);
     assert.ok(!writes.some(w => w.range === `'${summary}'!I4:J4`), "Salary formulas must be preserved");
     assert.deepEqual(writes.find(w => w.range === "矢島!I34:J34")?.values, [[8, 0.5]]);

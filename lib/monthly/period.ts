@@ -16,6 +16,7 @@ function getJstYearMonth(date: Date): { year: number; month: number } {
 export function buildPeriodLabel(startDate: Date, endDate: Date): string {
   const start = getJstYearMonth(startDate);
   const end = getJstYearMonth(endDate);
+  if (start.year !== end.year) return `${start.year}年${start.month}月-${end.year}年${end.month}月`;
   return `${start.year}年${start.month}-${end.month}月`;
 }
 

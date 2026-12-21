@@ -28,11 +28,13 @@ import { getServiceAccountEmail } from "@/lib/sheets/client";
 import { getAdminPermissions } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { formatJstDateKey } from "@/lib/time/dates";
+import { isPayrollFileAutomationConfigured } from "@/lib/sheets/payroll-registry";
 
 export default async function MonthlyPage() {
   const session = await requireAdminSession();
   const period = await getClosingPeriod();
   const serviceAccountEmail = getServiceAccountEmail();
+  const automaticFiles = isPayrollFileAutomationConfigured();
   const [summaries, dailyByEmployee, stores, pendingCorrections, pendingCorrectionsGlobal, unclosedSessions, unclosedSessionCountGlobal, permissions] =
     await Promise.all([
       getMonthlySummaries(session),
@@ -76,6 +78,7 @@ export default async function MonthlyPage() {
             hasSpreadsheetUrl={hasSpreadsheetUrl}
             pendingCorrectionsGlobal={pendingCorrectionsGlobal}
             unclosedSessionCount={unclosedSessionCountGlobal}
+            automaticFiles={automaticFiles}
           />
           {lastClosedPeriod && (
             <MonthlyGasSyncButton
@@ -115,6 +118,7 @@ export default async function MonthlyPage() {
           canClose={permissions.MONTHLY_CLOSE}
           hasSpreadsheetUrl={hasSpreadsheetUrl}
           periodOpen={period.status === "open"}
+          automaticFiles={automaticFiles}
         />
 
         <Card className="border-primary/20 bg-primary/5 py-4">
@@ -122,10 +126,12 @@ export default async function MonthlyPage() {
             <CardTitle className="text-sm">確定フロー</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>1. 給与ファイルをコピー → サービスアカウントに編集者共有 → URL を貼り付けて保存</p>
+            <p>{automaticFiles
+              ? "1. 締め期間終了後、給与ファイルを自動作成して連携先を登録します。毎月のコピー・URL登録は不要です"
+              : "1. 給与ファイルをコピー → サービスアカウントに編集者共有 → URL を貼り付けて保存"}</p>
             <p>2. 店長が申請漏れ・打刻ミスを確定前に対応</p>
             <p>
-              3. 毎朝9時（日本時間）に、終わった期間を自動で確定します。承認待ちや退勤未入力があると止まり、この画面に理由が出ます。手動の確定ボタンも使えます
+              3. 毎朝9時（日本時間）から、終わった期間を自動で確定します。ファイル準備待ちや一時的な連携失敗は毎時再試行します。承認待ちや退勤未入力がある場合は対応後に自動で再確認します
             </p>
             <p>4. Google スプレッドシート（GAS給与）へ自動書き込み</p>
             <p>
@@ -140,6 +146,9 @@ export default async function MonthlyPage() {
 
         {period.id && period.status === "open" && permissions.GAS_SPREADSHEET && (
           <SectionBlock title="今月の給与シート">
+            {automaticFiles && <p className="mb-3 text-sm text-muted-foreground">{hasSpreadsheetUrl ? "この期間の給与ファイルは登録済みです。" : "締め期間終了後に給与ファイルを自動作成・登録します。"} 手当・歩合・交通費・欠勤控除など月ごとの入力欄は0から始まります。</p>}
+            <details open={!automaticFiles}>
+              <summary className="mb-3 cursor-pointer text-sm">別の給与ファイルを指定する場合</summary>
             <MonthlySpreadsheetForm
               monthlyCloseId={period.id}
               periodLabel={period.label}
@@ -147,6 +156,7 @@ export default async function MonthlyPage() {
               canEdit={permissions.GAS_SPREADSHEET}
               serviceAccountEmail={serviceAccountEmail}
             />
+            </details>
           </SectionBlock>
         )}
 

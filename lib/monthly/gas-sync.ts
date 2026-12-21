@@ -52,11 +52,14 @@ async function findClosedPeriodForGasSync(
 }
 
 export async function resyncGasForClosedPeriod(
-  reviewer: SessionUser,
+  reviewer: SessionUser | { system: true },
   monthlyCloseId?: string,
 ): Promise<GasSyncResult> {
-  if (!(await hasAdminPermission(reviewer, "GAS_RESYNC"))) {
+  if (!("system" in reviewer) && !(await hasAdminPermission(reviewer, "GAS_RESYNC"))) {
     return permissionDenied("GAS連携");
+  }
+  if ("system" in reviewer && !monthlyCloseId) {
+    return { ok: false, error: "自動再連携には対象期間の指定が必要です", status: 400 };
   }
 
   if (!hasSheetsCredentials()) {
@@ -122,7 +125,8 @@ export async function resyncGasForClosedPeriod(
     const outcome = evaluateGasExport(gasRowsByEmployee, exportResult);
     const gasDetail = formatGasExportDetail(exportResult);
 
-    if (outcome === "no_targets") {
+    const emptyPeriod = gasRowsByEmployee.every(employee => employee.rows.length === 0);
+    if (outcome === "no_targets" && !emptyPeriod) {
       return {
         ok: false,
         error: `${period.periodLabel}: 書き込める従業員がいません。${gasDetail}`,
@@ -130,7 +134,7 @@ export async function resyncGasForClosedPeriod(
       };
     }
 
-    if (outcome !== "success") {
+    if (outcome !== "success" && !emptyPeriod) {
       return {
         ok: false,
         error: `${period.periodLabel}: 一部の従業員のみ書き込みました。${gasDetail}`,
@@ -145,8 +149,8 @@ export async function resyncGasForClosedPeriod(
 
     await prisma.auditLog.create({
       data: {
-        userId: reviewer.userId,
-        actorName: reviewer.displayName,
+        userId: "system" in reviewer ? null : reviewer.userId,
+        actorName: "system" in reviewer ? "自動確定" : reviewer.displayName,
         action: "GAS_SYNCED",
         target: period.periodLabel,
         detail: gasDetail,

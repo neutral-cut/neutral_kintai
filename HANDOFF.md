@@ -1,4 +1,16 @@
 # Neutral 勤怠管理（neutral_kintai）プロジェクト引き継ぎ
+
+## 2026-12-21 給与ファイル作成の完全自動化（導入中）
+
+- 実装・初回設定: `gas/payroll-automation/README.md`。本番反映と本人のGAS権限承認が終わるまでは運用開始済みと扱わない。
+- 本番GASプロジェクト: https://script.google.com/home/projects/1kkblspHNwwo5kSLowKQ102EeimJ1EJTxXnsAdquLAdPu03pBzJAX3aS_/edit （コード・マニフェスト保存済み、本人の初回許可は未完了）。Vercel Productionの台帳ID Configは設定済み。
+- 人のGoogle権限で動くGASが、締め期間終了後に給与ファイルを複製・初期化・共有し、既存ファイル内の非表示台帳へURLを記録する。
+- 勤怠アプリは `GOOGLE_PAYROLL_REGISTRY_SPREADSHEET_ID` の台帳から期間に一致するREADY行を読み、URLを登録して9時JST以降に確定・連携する。失敗は毎時再試行。
+- 年またぎのファイル名は `2026/12-2027/1 給与計算`、期間ラベルは `2026年12月-2027年1月`。
+- ユーザー指定: 新規コピーの月別手入力（手当・歩合・交通費・欠勤控除等）は0へ戻す。既存の手動作成ファイルは初期化しない。前月原本へは書き込まない。
+- 初期台帳/コピー元: `1yE3Fcu5ZBKfMvI7dv_6kwWFFgDPoXxh_KN1URzWTSOs`（2026/11-12）。既存の連携用SAはこのファイルに編集者共有済み。
+- GoogleサービスアカウントはMy Drive内の新規ファイルを所有できないため、SAでDriveコピーする方式に戻さない。
+
 最終更新: 2026-08-29
 
 ## このプロジェクトは何か

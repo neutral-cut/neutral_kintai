@@ -18,6 +18,7 @@ import { nextClosingPeriod } from "@/lib/monthly/period";
 import { EMPLOYEE_ORDER_BY } from "@/lib/employee/sort-order";
 import { snapshotPayrollForClose } from "@/lib/payroll/service";
 import { prisma } from "@/lib/prisma";
+import { isPayrollFileAutomationConfigured, registerAutomaticPayrollSheet } from "@/lib/sheets/payroll-registry";
 
 export type GasSyncStatus = "success" | "skipped" | "failed" | "partial";
 
@@ -89,6 +90,14 @@ export async function closeMonthlyPeriod(
       error: `退勤未入力の勤務日が${unclosedSessions}件あります。確定前に対応してください。`,
       status: 409,
     };
+  }
+
+  if (isPayrollFileAutomationConfigured()) {
+    try {
+      period.gasSpreadsheetId = await registerAutomaticPayrollSheet(period);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "給与ファイルの準備が未完了です", status: 409 };
+    }
   }
 
   const employees = await prisma.employee.findMany({
@@ -232,7 +241,7 @@ export async function closeMonthlyPeriod(
       const outcome = evaluateGasExport(gasRowsByEmployee, exportResult);
       gasDetail = formatGasExportDetail(exportResult);
 
-      if (outcome === "success") {
+      if (outcome === "success" || gasRowsByEmployee.every(employee => employee.rows.length === 0)) {
         await prisma.monthlyClose.update({
           where: { id: period.id },
           data: { gasSyncedAt: new Date() },
