@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 
   try {
     const result = await runAutoMonthlyClose();
-    return NextResponse.json(result);
+    return NextResponse.json(result, { status: result.status === "failed" ? 500 : 200 });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "自動確定に失敗しました";

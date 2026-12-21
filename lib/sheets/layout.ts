@@ -32,7 +32,7 @@ export function gasSheetCommutePreserveRange(sheetName: string): string {
 
 /** 期間サマリーシート（例: 2026年6-7月）の交通費列 — 従業員別1行形式 */
 export function gasSheetPeriodCommutePreserveRange(periodSheetName: string): string {
-  return `${quoteSheetName(periodSheetName)}!${GAS_SHEET_COMMUTE_COLUMN}1:${GAS_SHEET_COMMUTE_COLUMN}200`;
+  return `${quoteSheetName(periodSheetName)}!J1:J200`;
 }
 
 export function gasSheetPeriodSummaryNameColumnRange(
@@ -45,7 +45,7 @@ export function gasSheetPeriodSummaryHoursRange(
   periodSheetName: string,
   row: number,
 ): string {
-  return `${quoteSheetName(periodSheetName)}!I${row}:J${row}`;
+  return `${quoteSheetName(periodSheetName)}!C${row}:D${row}`;
 }
 
 export function gasSheetPayrollDecimalTailClearRange(

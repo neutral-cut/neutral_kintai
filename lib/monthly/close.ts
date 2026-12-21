@@ -221,8 +221,8 @@ export async function closeMonthlyPeriod(
 
   if (!hasSheetsCredentials()) {
     // gasDetail already set
-  } else if (!period.gasSpreadsheetId && !process.env.GOOGLE_SHEETS_SPREADSHEET_ID) {
-    gasDetail = "給与シート URL 未登録のためスキップしました";
+  } else if (!period.gasSpreadsheetId?.trim()) {
+    gasDetail = "この締め期間の給与シート URL 未登録のためスキップしました";
   } else {
     try {
       const spreadsheetId = resolveSpreadsheetId(period.gasSpreadsheetId);

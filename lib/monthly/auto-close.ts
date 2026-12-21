@@ -37,10 +37,7 @@ async function prepareNextPeriodTab(input: {
   if (!hasSheetsCredentials()) {
     return "Sheets 認証未設定のため、次の期間のタブは作っていません";
   }
-  if (
-    !input.gasSpreadsheetId?.trim() &&
-    !process.env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim()
-  ) {
+  if (!input.gasSpreadsheetId?.trim()) {
     return "給与シート URL 未登録のため、次の期間のタブは作っていません";
   }
 
@@ -142,12 +139,12 @@ export async function runAutoMonthlyClose(
     .join("。");
 
   await recordAutoClose({
-    action: DONE_ACTION,
+    action: result.gasSynced ? DONE_ACTION : FAILED_ACTION,
     target: period.label,
     detail: message,
   });
 
-  return { status: "closed", message };
+  return { status: result.gasSynced ? "closed" : "failed", message };
 }
 
 export async function getAutoCloseNotice(

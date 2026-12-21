@@ -296,6 +296,18 @@ export async function exportGasSheets(
   const periodSheetName = options?.periodSheetName?.trim();
   const periodSummaryEntries: PeriodSummaryEntry[] = [];
 
+  // Validate the period tab before touching any employee's attendance data.
+  // A copied workbook may still have last month's tab name and layout.
+  if (periodSheetName) {
+    const headers = await readSheetValues(
+      spreadsheetId,
+      `${quoteSheetName(periodSheetName)}!C2:D2`,
+    );
+    if (headers?.[0]?.[0] !== "時間内(h)" || headers?.[0]?.[1] !== "時間外(h)") {
+      throw new Error(`給与サマリー「${periodSheetName}」のC2:D2に時間内(h)・時間外(h)の見出しが必要です。個人別勤怠は更新していません。`);
+    }
+  }
+
   let preservedPeriodCommute: (string | number)[][] | null = null;
   if (periodSheetName) {
     try {
@@ -420,7 +432,7 @@ export async function ensurePeriodSheetTab(
 
     await sheets.spreadsheets.values.clear({
       spreadsheetId,
-      range: `${quoteSheetName(tabName)}!I2:J200`,
+      range: `${quoteSheetName(tabName)}!C3:D200`,
     });
 
     return `次の期間のタブ「${tabName}」を、「${sourceTabName}」から作りました`;

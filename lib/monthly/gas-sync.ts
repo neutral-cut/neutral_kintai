@@ -76,6 +76,9 @@ export async function resyncGasForClosedPeriod(
 
   let spreadsheetId: string;
   try {
+    if (!period.gasSpreadsheetId?.trim()) {
+      throw new Error("この締め期間の給与シート URL を登録してください。");
+    }
     spreadsheetId = resolveSpreadsheetId(period.gasSpreadsheetId);
   } catch (error) {
     return {
