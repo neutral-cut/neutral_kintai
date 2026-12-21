@@ -5,6 +5,7 @@ import { runAutoMonthlyClose } from "@/lib/monthly/auto-close";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 function isAuthorizedCron(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -24,6 +25,12 @@ export async function GET(request: Request) {
   }
 
   try {
+    const jstHour = Number(new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23",
+    }).format(new Date()));
+    if (jstHour < 9) {
+      return NextResponse.json({ status: "idle", message: "自動確定は日本時間9時以降に行います" });
+    }
     const result = await runAutoMonthlyClose();
     return NextResponse.json(result, { status: result.status === "failed" ? 500 : 200 });
   } catch (error) {

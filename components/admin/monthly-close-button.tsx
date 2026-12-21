@@ -58,6 +58,7 @@ export function MonthlyCloseButton({
   hasSpreadsheetUrl,
   pendingCorrectionsGlobal,
   unclosedSessionCount,
+  automaticFiles = false,
 }: {
   disabled: boolean;
   canClose: boolean;
@@ -67,6 +68,7 @@ export function MonthlyCloseButton({
   hasSpreadsheetUrl: boolean;
   pendingCorrectionsGlobal: number;
   unclosedSessionCount: number;
+  automaticFiles?: boolean;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -82,11 +84,14 @@ export function MonthlyCloseButton({
       "確定後は集計が固定され、元に戻せません。この操作は1回だけ実行してください。",
     ];
 
-    if (!hasSpreadsheetUrl) {
+    if (!hasSpreadsheetUrl && !automaticFiles) {
       confirmLines.push(
         "",
         "⚠ 給与シート URL が未登録です。DB のみ確定され、シートへの書き込みはスキップされます。",
       );
+    }
+    if (!hasSpreadsheetUrl && automaticFiles) {
+      confirmLines.push("", "給与ファイルの自動作成完了後に確定します。準備中の場合は確定せずに待機します。");
     }
 
     confirmLines.push("", "よろしいですか？");

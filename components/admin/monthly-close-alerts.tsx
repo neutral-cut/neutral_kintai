@@ -10,6 +10,7 @@ export function MonthlyCloseAlerts({
   canClose,
   hasSpreadsheetUrl,
   periodOpen,
+  automaticFiles = false,
 }: {
   pendingCorrections: number;
   pendingCorrectionsGlobal: number;
@@ -17,6 +18,7 @@ export function MonthlyCloseAlerts({
   canClose: boolean;
   hasSpreadsheetUrl: boolean;
   periodOpen: boolean;
+  automaticFiles?: boolean;
 }) {
   if (!periodOpen) return null;
 
@@ -61,7 +63,7 @@ export function MonthlyCloseAlerts({
     });
   }
 
-  if (canClose && !hasSpreadsheetUrl) {
+  if (canClose && !hasSpreadsheetUrl && !automaticFiles) {
     alerts.push({
       key: "no-sheet",
       tone: "warning",

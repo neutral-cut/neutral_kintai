@@ -1,13 +1,12 @@
 import { getClosingPeriod } from "@/lib/admin/context";
 import { getGlobalUnclosedSessionCount } from "@/lib/admin/open-sessions";
 import { closeMonthlyPeriod } from "@/lib/monthly/close";
-import { isClosingPeriodEnded, nextClosingPeriod } from "@/lib/monthly/period";
+import { isClosingPeriodEnded } from "@/lib/monthly/period";
 import { prisma } from "@/lib/prisma";
-import { ensurePeriodSheetTab } from "@/lib/sheets/gas-export";
-import {
-  hasSheetsCredentials,
-  resolveSpreadsheetId,
-} from "@/lib/sheets/client";
+import { registerAutomaticPayrollSheet } from "@/lib/sheets/payroll-registry";
+import { resyncGasForClosedPeriod } from "@/lib/monthly/gas-sync";
+import { runAutoClose, type AutoCloseRunResult } from "@/lib/monthly/auto-close-runner";
+export type { AutoCloseRunResult } from "@/lib/monthly/auto-close-runner";
 import { formatJstDateKey } from "@/lib/time/dates";
 
 const BLOCKED_ACTION = "AUTO_MONTHLY_CLOSE_BLOCKED";
@@ -16,11 +15,6 @@ const FAILED_ACTION = "AUTO_MONTHLY_CLOSE_FAILED";
 
 const NOTICE_ACTIONS = [BLOCKED_ACTION, DONE_ACTION, FAILED_ACTION] as const;
 
-export type AutoCloseRunResult = {
-  status: "idle" | "blocked" | "closed" | "failed";
-  message: string;
-};
-
 export type AutoCloseNotice = {
   tone: "warning" | "success" | "destructive";
   title: string;
@@ -28,29 +22,6 @@ export type AutoCloseNotice = {
   href?: string;
   actionLabel?: string;
 };
-
-async function prepareNextPeriodTab(input: {
-  endDate: Date;
-  label: string;
-  gasSpreadsheetId: string | null;
-}): Promise<string> {
-  if (!hasSheetsCredentials()) {
-    return "Sheets 認証未設定のため、次の期間のタブは作っていません";
-  }
-  if (!input.gasSpreadsheetId?.trim()) {
-    return "給与シート URL 未登録のため、次の期間のタブは作っていません";
-  }
-
-  try {
-    const spreadsheetId = resolveSpreadsheetId(input.gasSpreadsheetId);
-    const next = nextClosingPeriod(input.endDate);
-    return await ensurePeriodSheetTab(spreadsheetId, next.label, input.label);
-  } catch (error) {
-    return error instanceof Error
-      ? `次の期間のタブは作れませんでした: ${error.message}`
-      : "次の期間のタブは作れませんでした";
-  }
-}
 
 async function recordAutoClose(input: {
   action: string;
@@ -82,69 +53,47 @@ async function recordAutoClose(input: {
 export async function runAutoMonthlyClose(
   todayKey = formatJstDateKey(new Date()),
 ): Promise<AutoCloseRunResult> {
-  const period = await getClosingPeriod();
-  if (!period.id || period.status !== "open") {
-    return { status: "idle", message: "未確定の期間はありません" };
-  }
-  if (!isClosingPeriodEnded(period.endDate, todayKey)) {
-    return { status: "idle", message: "期間の途中のため確定しません" };
-  }
-
-  const sheetDetail = await prepareNextPeriodTab(period);
-  const [pendingCorrections, unclosedSessions] = await Promise.all([
-    prisma.correction.count({ where: { status: "PENDING" } }),
-    getGlobalUnclosedSessionCount(),
-  ]);
-
-  if (pendingCorrections > 0 || unclosedSessions > 0) {
-    const reasons = [
-      pendingCorrections > 0
-        ? `承認待ちの修正申請が${pendingCorrections}件`
-        : null,
-      unclosedSessions > 0
-        ? `退勤未入力の勤務日が${unclosedSessions}件`
-        : null,
-    ].filter((reason): reason is string => reason != null);
-    const message = `${reasons.join("、")}あるため確定しませんでした。${sheetDetail}`;
-
-    await recordAutoClose({
-      action: BLOCKED_ACTION,
-      target: period.label,
-      detail: message,
-    });
-
-    return { status: "blocked", message };
-  }
-
-  const result = await closeMonthlyPeriod({ system: true });
-  if (!result.ok) {
-    const blocked =
-      result.error.includes("承認待ち") || result.error.includes("退勤未入力");
-    const message = `${result.error} ${sheetDetail}`;
-    await recordAutoClose({
-      action: blocked ? BLOCKED_ACTION : FAILED_ACTION,
-      target: period.label,
-      detail: message,
-    });
-    return { status: blocked ? "blocked" : "failed", message };
-  }
-
-  const message = [
-    result.message,
-    result.gasDetail,
-    sheetDetail,
-    "手当・歩合・交通費・欠勤は確定時点の金額で固定しました",
-  ]
-    .filter((part) => part && part.trim().length > 0)
-    .join("。");
-
-  await recordAutoClose({
-    action: result.gasSynced ? DONE_ACTION : FAILED_ACTION,
-    target: period.label,
-    detail: message,
+  return runAutoClose({
+    latestUnsynced: async () => {
+      // Retry only the latest closed period. Old, intentionally unexported history
+      // must never overwrite an archived workbook.
+      const period = await prisma.monthlyClose.findFirst({
+        where: { status: "CLOSED" }, orderBy: { endDate: "desc" },
+      });
+      return period && !period.gasSyncedAt && isClosingPeriodEnded(period.endDate, todayKey)
+        ? { id: period.id, label: period.periodLabel } : null;
+    },
+    retry: async id => {
+      const result = await resyncGasForClosedPeriod({ system: true }, id);
+      return { ok: result.ok, message: result.ok ? `${result.message}。${result.gasDetail}` : result.error };
+    },
+    current: async () => {
+      const period = await getClosingPeriod();
+      return { id: period.id, label: period.label, open: period.status === "open", ended: isClosingPeriodEnded(period.endDate, todayKey) };
+    },
+    blockers: async () => {
+      const [pending, unclosed] = await Promise.all([
+        prisma.correction.count({ where: { status: "PENDING" } }),
+        getGlobalUnclosedSessionCount(),
+      ]);
+      return [pending ? `承認待ちの修正申請が${pending}件` : null, unclosed ? `退勤未入力の勤務日が${unclosed}件` : null]
+        .filter((reason): reason is string => reason != null);
+    },
+    prepare: async id => {
+      const period = await prisma.monthlyClose.findUniqueOrThrow({ where: { id } });
+      await registerAutomaticPayrollSheet({ ...period, label: period.periodLabel });
+    },
+    close: async () => {
+      const result = await closeMonthlyPeriod({ system: true });
+      return result.ok
+        ? { ok: true, synced: result.gasSynced, message: [result.message, result.gasDetail].filter(Boolean).join("。") }
+        : { ok: false, synced: false, message: result.error };
+    },
+    record: async (status, label, message) => recordAutoClose({
+      action: status === "closed" ? DONE_ACTION : status === "blocked" ? BLOCKED_ACTION : FAILED_ACTION,
+      target: label, detail: message,
+    }),
   });
-
-  return { status: result.gasSynced ? "closed" : "failed", message };
 }
 
 export async function getAutoCloseNotice(
