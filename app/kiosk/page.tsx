@@ -702,12 +702,16 @@ export default function KioskPage() {
         displayTime?: string;
         actionLabel?: string;
         error?: string;
+        sheetNote?: string | null;
       };
 
       if (data.ok && data.displayTime && data.actionLabel) {
-        if (type === "CLOCK_OUT") setScreen("actions");
+        if (type === "CLOCK_OUT") {
+          setScreen("actions");
+          setSalesSheetNote(data.sheetNote ?? null);
+        }
         await fetchTodayLog(selectedEmployee.id, pin);
-        const message = `${data.displayTime}に${data.actionLabel}を記録しました`;
+        const message = `${data.displayTime}に${data.actionLabel}を記録しました${data.sheetNote ? `。${data.sheetNote}` : ""}`;
         if (
           type === "CLOCK_IN" &&
           openSession &&

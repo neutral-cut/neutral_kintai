@@ -53,13 +53,10 @@ export function SalesClient({
       description="店舗の本日・昨日売上と、従業員の個人売上を確認します。店舗を押すと月の日別売上が見られます。"
       periodLabel={periodLabel}
       actions={
-        canEdit ? (
-          <SalesSyncButton
-            isOwner={isOwner}
-            periodLabel={periodLabel}
-            tabName={tabName}
-          />
-        ) : undefined
+        <>
+          {isOwner && <Link href="/admin/sales/sheet-sync" className="rounded-md border px-3 py-2 text-sm">個人シートへ反映</Link>}
+          {canEdit && <SalesSyncButton isOwner={isOwner} periodLabel={periodLabel} tabName={tabName} />}
+        </>
       }
     >
       <div className="space-y-6">

@@ -11,6 +11,8 @@ import {
 import { prisma } from "@/lib/prisma";
 import { syncWorkSessionAfterPunch } from "@/lib/time/sync-session";
 
+import { syncRegisterSalesAtClockOut } from "@/lib/sales/register-sheet-sync";
+
 const VALID_PUNCH_TYPES = new Set<KioskPunchType>([
   "CLOCK_IN",
   "CLOCK_OUT",
@@ -33,6 +35,8 @@ export type CreatePunchResult =
       displayTime: string;
       actionLabel: string;
       recordedAt: string;
+      sheetSynced?: boolean;
+      sheetNote?: string | null;
     }
   | {
       ok: false;
@@ -144,7 +148,13 @@ export async function createKioskPunch(
 
   await syncWorkSessionAfterPunch(employeeId, recordedAt);
 
+  // The punch is already saved. A Sheets failure must never report the clock-out as failed.
+  const sheetWrite = type === "CLOCK_OUT"
+    ? await syncRegisterSalesAtClockOut(employeeId, recordedAt)
+    : null;
+
   return {
+    ...(sheetWrite ? { sheetSynced: sheetWrite.synced, sheetNote: sheetWrite.sheetNote } : {}),
     ok: true,
     displayTime: formatPunchTime(recordedAt),
     actionLabel: punchActionLabels[type],
