@@ -57,7 +57,7 @@ export function StoreSalesOverview({
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
             {data.stores.map((store) => {
               const selected = day === "today" ? store.today : store.yesterday;
               return (
@@ -72,7 +72,9 @@ export function StoreSalesOverview({
                       月の詳細 →
                     </span>
                   </div>
-                  {store.error ? (
+                  {store.notice ? (
+                    <p className="mt-3 text-sm text-muted-foreground">{store.notice}</p>
+                  ) : store.error ? (
                     <p className="mt-3 text-sm text-muted-foreground">
                       {store.error}
                       {serviceAccountEmail && (
