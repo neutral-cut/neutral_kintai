@@ -23,15 +23,17 @@ const DEFAULT_STORE_SHEET_IDS: Record<string, string> = {
   sakuradai: "1m4ssQ6TeL-R5WilLx8hhg1tql2iwjAAwm1FU5XN7T_E",
   fujimidai: "1dTNQNKP2Ti_m3TP-pqhRltTIklftkqaopEfy44N8-f8",
   nakamurabashi: "1tMRtIEz3GFhWBTgjcuXtU_dVSmPQ7wNzXF_i_SFfJpE",
+  oizumigakuen: "12rRD7kSDlAGkjaedrB1duHAt_nR1I6qomCEBfR_BCjE",
 };
 
 const STORE_SHEET_ENV_KEYS: Record<string, string> = {
   sakuradai: "STORE_SALES_SAKURADAI_ID",
   fujimidai: "STORE_SALES_FUJIMIDAI_ID",
   nakamurabashi: "STORE_SALES_NAKAMURABASHI_ID",
+  oizumigakuen: "STORE_SALES_OIZUMIGAKUEN_ID",
 };
 
-const STORE_DISPLAY_ORDER = ["sakuradai", "fujimidai", "nakamurabashi"];
+const STORE_DISPLAY_ORDER = ["sakuradai", "fujimidai", "nakamurabashi", "oizumigakuen"];
 
 export type StoreDailySalesDay = {
   dateKey: string;
@@ -42,6 +44,7 @@ export type StoreDailySalesDay = {
 export type StoreDailySalesCard = {
   storeId: string;
   storeName: string;
+  notice?: string;
   today: StoreDailySalesDay;
   yesterday: StoreDailySalesDay;
   monthAmount: number;
@@ -87,10 +90,22 @@ type MonthGrid = {
   monthAmount: number;
 };
 
-function resolveStoreSpreadsheetId(storeId: string): string | null {
+// 月名だけのタブなので、別の年の同じ月を誤って読まないようにする。
+function resolveStoreSpreadsheetId(storeId: string, dateKey: string): string | null {
+  const year = dateKey.slice(0, 4);
+  if (storeId === "oizumigakuen" && year !== "2027") {
+    return year > "2027" ? process.env[`STORE_SALES_OIZUMIGAKUEN_${year}_ID`]?.trim() || null : null;
+  }
   const envKey = STORE_SHEET_ENV_KEYS[storeId];
   const fromEnv = envKey ? process.env[envKey]?.trim() : "";
   return fromEnv || DEFAULT_STORE_SHEET_IDS[storeId] || null;
+}
+
+function missingSheetMessage(storeId: string, dateKey: string) {
+  if (storeId === "oizumigakuen" && dateKey < "2027-01") {
+    return "2027年1月から集計します。";
+  }
+  return `${dateKey.slice(0, 4)}年の日別売上シートが未設定です。`;
 }
 
 function monthTabName(dateKey: string): string {
@@ -194,14 +209,14 @@ export async function getStoreDailySalesOverview(
     ...dbStores
       .map((store) => store.id)
       .filter((id) => !STORE_DISPLAY_ORDER.includes(id)),
-  ].filter((id) => resolveStoreSpreadsheetId(id));
+  ].filter((id) => id === "oizumigakuen" || resolveStoreSpreadsheetId(id, todayKey));
 
   const yesterdaySameMonth = yesterdayKey.slice(0, 7) === todayKey.slice(0, 7);
 
   const stores = await Promise.all(
     storeIds.map(async (storeId): Promise<StoreDailySalesCard> => {
       const storeName = storeById.get(storeId)?.name ?? storeId;
-      const spreadsheetId = resolveStoreSpreadsheetId(storeId);
+      const spreadsheetId = resolveStoreSpreadsheetId(storeId, todayKey);
       const fallback: StoreDailySalesCard = {
         storeId,
         storeName,
@@ -213,14 +228,15 @@ export async function getStoreDailySalesOverview(
       };
 
       if (!spreadsheetId) {
-        return { ...fallback, error: "日別売上シートが未設定です" };
+        return { ...fallback, notice: missingSheetMessage(storeId, todayKey) };
       }
 
       try {
         const currentGrid = await fetchMonthGrid(spreadsheetId, todayKey);
+        const yesterdayId = resolveStoreSpreadsheetId(storeId, yesterdayKey);
         const yesterdayGrid = yesterdaySameMonth
           ? currentGrid
-          : await fetchMonthGrid(spreadsheetId, yesterdayKey);
+          : yesterdayId ? await fetchMonthGrid(yesterdayId, yesterdayKey) : null;
 
         return {
           ...fallback,
@@ -297,9 +313,9 @@ export async function getStoreMonthSales(
     };
   }
 
-  const spreadsheetId = resolveStoreSpreadsheetId(storeId);
+  const spreadsheetId = resolveStoreSpreadsheetId(storeId, yearMonth);
   if (!spreadsheetId) {
-    return { ...empty, error: "日別売上シートが未設定です" };
+    return { ...empty, sourceError: missingSheetMessage(storeId, yearMonth) };
   }
 
   try {

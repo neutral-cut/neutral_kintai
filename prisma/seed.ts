@@ -7,6 +7,7 @@ const stores = [
   { id: "sakuradai", name: "桜台店", shortName: "桜台", tabletLabel: "桜台店タブレット #1" },
   { id: "fujimidai", name: "富士見台店", shortName: "富士見台", tabletLabel: "富士見台店タブレット #1" },
   { id: "nakamurabashi", name: "中村橋店", shortName: "中村橋", tabletLabel: "中村橋店タブレット #1" },
+  { id: "oizumigakuen", name: "大泉学園店", shortName: "大泉学園", tabletLabel: "大泉学園 #1" },
 ] as const;
 
 const employees = [

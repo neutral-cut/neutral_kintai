@@ -92,6 +92,7 @@ export const stores: Store[] = [
   { id: "sakuradai", name: "桜台店", shortName: "桜台" },
   { id: "fujimidai", name: "富士見台店", shortName: "富士見台" },
   { id: "nakamurabashi", name: "中村橋店", shortName: "中村橋" },
+  { id: "oizumigakuen", name: "大泉学園店", shortName: "大泉学園" },
 ];
 
 export const employees: Employee[] = [
