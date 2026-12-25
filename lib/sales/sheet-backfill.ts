@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { SessionUser } from "@/lib/auth/types";
 import { getPayrollPeriodContainingDate } from "@/lib/monthly/period";
 import { prisma } from "@/lib/prisma";
+import { rememberVerifiedBackfill } from "@/lib/sales/register-sheet-resync";
 import { parseSheetNumber } from "@/lib/sales/parse-rows";
 import { readEmployeeDailySalesForRange } from "@/lib/sales/queries";
 import { isSalesDate, isSakuradaiStoreName, registerSalesCutover, sakuradaiRegisterStore, usesRegisterSales } from "@/lib/sales/register-sales-cutover";
@@ -138,6 +139,7 @@ export async function applySheetBackfill(
         userId: reviewer.userId, actorName: reviewer.displayName, action: "SALES_SHEET_BACKFILL_VERIFIED", target: employee.id,
         detail: JSON.stringify({ backupAuditId: audit.id, rows: rows.length, from, through }),
       } });
+      await rememberVerifiedBackfill(employee.id, employee.spreadsheetId, rows, audit.id);
       result.updated += rows.length;
     } catch (error) {
       // Do not serialize Google API errors, which can include request credentials.

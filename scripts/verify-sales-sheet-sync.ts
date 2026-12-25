@@ -40,7 +40,13 @@ async function main() {
     const { grid, index } = locate(range);
     grid[index][1] = values[0][0]; grid[index][2] = values[0][1];
   };
-  const client = { spreadsheets: { values: {
+  const client = { spreadsheets: { get: async ({ ranges }: { ranges: string[] }) => {
+    if (failSheets) throw new Error("offline");
+    const grid = sheets.get(ranges[0].match(/^'(.+)'!/)![1])!;
+    const rowData = grid.map(([day, ...numbers]) => ({ values: [{ formattedValue: day },
+      ...numbers.map(n => n === "" ? {} : { userEnteredValue: { numberValue: n } })] }));
+    return { data: { sheets: [{ data: [{ startRow: 3, startColumn: 1, rowData }] }] } };
+  }, values: {
     get: async ({ range }: { range: string }) => {
       if (failSheets) throw new Error("offline");
       return { data: { values: sheets.get(range.match(/^'(.+)'!/)![1]) } };
@@ -55,7 +61,14 @@ async function main() {
       }),
     } }),
     batchUpdate: async ({ requestBody }: { requestBody: { data: typeof exports } }) => {
-      for (const entry of requestBody.data) write(entry.range, entry.values);
+      for (const entry of requestBody.data) {
+        const single = entry.range.match(/^'(.+)'!([CD])(\d+)$/);
+        if (!single) write(entry.range, entry.values);
+        else {
+          exports.push(entry);
+          sheets.get(single[1])![Number(single[3]) - 4][single[2] === "C" ? 1 : 2] = entry.values[0][0];
+        }
+      }
     },
   } } };
   google.sheets = (() => client) as unknown as typeof google.sheets;
@@ -69,10 +82,12 @@ async function main() {
     manual.filter((row) => query.where.employeeId.in.includes(row.employeeId)
       && row.workDate >= query.where.workDate.gte && row.workDate <= query.where.workDate.lte));
   mock(prisma, "$queryRaw", async (_query: TemplateStringsArray, ...values: unknown[]) => {
+    if (_query.join("").includes("COUNT(DISTINCT account_id)")) return [{ accounts: 1 }];
     const dates = values.filter((value): value is Date => value instanceof Date);
     return receipts.filter((row) => row.registered_at >= dates[0] && row.registered_at < dates[1] && row.sale_json.status === "active");
   });
   mock(prisma.timeEntry, "findMany", async () => [{ employeeId: "one", recordedAt: new Date("2026-12-12T19:00:00+09:00"), store: { name: "富士見台店" } }]);
+  mock(prisma.auditLog, "findMany", async () => [...audits].reverse());
   mock(prisma.auditLog, "create", async ({ data }: { data: Record<string, unknown> }) => { audits.push(data); return { id: "backup" }; });
   const owner = { role: "OWNER" as const, userId: "owner", displayName: "オーナー", storeId: null, email: "test@example.invalid" };
   try {
@@ -82,7 +97,9 @@ async function main() {
     assert.equal(totals.find((row) => row.employeeId === "one" && row.workDate.getTime() === parseWorkDate("2026-12-11").getTime())?.amount, 1500, "Ignore stale SHEET totals after cutover");
     assert.equal(await syncRegisterSalesAtClockOut("one", new Date("2026-12-07T19:00:00+09:00")), null);
     assert.equal((await syncRegisterSalesAtClockOut("one", new Date("2026-12-11T19:00:00+09:00")))?.synced, true);
-    assert.deepEqual(exports.at(-1)?.values, [[1500, 1]]);
+    assert.deepEqual(exports.map(e => e.values[0][0]), [1500, 1]);
+    assert.deepEqual(audits.map(a => a.action), ["REGISTER_SHEET_PENDING", "REGISTER_SHEET_VERIFIED"]);
+    audits.length = 0;
     failSheets = true;
     assert.equal((await syncRegisterSalesAtClockOut("one", new Date("2026-12-11T19:00:00+09:00")))?.synced, false, "Export failures return a warning");
     failSheets = false;
@@ -102,7 +119,7 @@ async function main() {
     assert.equal(audits[1].action, "SALES_SHEET_BACKFILL_VERIFIED");
     const repeated = await buildSheetBackfillPlan(plan.from, plan.through);
     assert.equal((await applySheetBackfill(owner, plan.from, plan.through, repeated.fingerprint)).updated, 0, "Re-running must not add or duplicate totals");
-    assert(exports.every((entry) => /!C\d+:D\d+$/.test(entry.range)), "Only daily C/D cells change");
+    assert(exports.every((entry) => /![CD]\d+(?::D\d+)?$/.test(entry.range)), "Only daily C/D cells change");
     console.log("PASS: staff attribution, store cutovers, zero-sales days, failure warnings, permissions, stale preview, formula protection, backups, read-back and idempotency");
   } finally {
     restore.reverse().forEach((fn) => fn()); google.sheets = originalSheets;

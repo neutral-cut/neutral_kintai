@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/monthly-close",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/register-sales",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
